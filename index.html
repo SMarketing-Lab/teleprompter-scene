@@ -48,7 +48,7 @@
 
 <div id="prompt">
   <div id="head"><span id="label">Scena 1 din 9</span>
-    <span><button id="fsm" style="padding:6px 12px">A-</button> <button id="fsp" style="padding:6px 12px">A+</button></span></div>
+    <span><button id="flip" style="padding:6px 12px">Camera din spate</button> <button id="fsm" style="padding:6px 12px">A-</button> <button id="fsp" style="padding:6px 12px">A+</button></span></div>
   <div id="text"></div>
 </div>
 <div id="band">Privește în cameră, chiar deasupra textului</div>
@@ -105,7 +105,7 @@ Nu vă cerem să ne credeți pe cuvânt. Ascultați-i pe ei.`;
 const KEY='tp_scenes_v1', FSKEY='tp_fs';
 const $=id=>document.getElementById(id);
 let scenes=parse(localStorage.getItem(KEY)||DEFAULT), i=0, clips={}, stream=null, rec=null, chunks=[], t0=0, tick=null, recording=false;
-let fs=+localStorage.getItem(FSKEY)||26;
+let fs=+localStorage.getItem(FSKEY)||26, facing='user';
 function parse(s){return s.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean)}
 const MIME=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))||'';
 const EXT=MIME.includes('mp4')?'mp4':'webm';
@@ -115,7 +115,7 @@ function render(){
   $('label').textContent=`Scena ${i+1} din ${scenes.length}`+(clips[i]?' · înregistrată':'');
   $('text').textContent=scenes[i]||'';
   $('prev').disabled=i===0||recording; $('next').disabled=i>=scenes.length-1||recording;
-  $('menu').disabled=$('clips').disabled=recording;
+  $('menu').disabled=$('clips').disabled=$('flip').disabled=recording;
   $('dots').innerHTML=scenes.map((_,k)=>`<div class="dot${k===i?' cur':''}${clips[k]?' done':''}" data-k="${k}">${k+1}</div>`).join('');
 }
 $('dots').onclick=e=>{const k=e.target.dataset.k; if(k!=null&&!recording){i=+k;render()}};
@@ -124,10 +124,19 @@ $('next').onclick=()=>{if(i<scenes.length-1){i++;render()}};
 $('fsp').onclick=()=>{fs=Math.min(44,fs+2);localStorage.setItem(FSKEY,fs);render()};
 $('fsm').onclick=()=>{fs=Math.max(16,fs-2);localStorage.setItem(FSKEY,fs);render()};
 
+async function openCam(){
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1080},height:{ideal:1920},frameRate:{ideal:30}},audio:{echoCancellation:true,noiseSuppression:true}});
+  $('cam').srcObject=stream;
+  $('cam').style.transform=facing==='user'?'scaleX(-1)':'none';
+  $('flip').textContent=facing==='user'?'Camera din spate':'Camera frontală';
+  $('band').textContent=facing==='user'?'Privește în cameră, chiar deasupra textului':'Camera din spate: textul e pentru cine ține telefonul';
+}
+$('flip').onclick=async()=>{ if(recording) return; facing=facing==='user'?'environment':'user';
+  try{await openCam()}catch(e){alert('Nu pot porni camera: '+e.name); facing=facing==='user'?'environment':'user'; try{await openCam()}catch(_){}} };
 $('go').onclick=async()=>{
   try{
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1080},height:{ideal:1920},frameRate:{ideal:30}},audio:{echoCancellation:true,noiseSuppression:true}});
-    $('cam').srcObject=stream; $('start').style.display='none';
+    await openCam(); $('start').style.display='none';
     try{await navigator.wakeLock.request('screen')}catch(e){}
     if(!MIME) alert('Telefonul nu permite înregistrarea din browser. Folosește Safari actualizat.');
   }catch(e){$('err').textContent='Nu am acces la cameră și microfon. Permite-le din setările browserului și reîncearcă. ('+e.name+')'}
