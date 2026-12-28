@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex">
+<title>Teleprompter pe scene</title>
+<style>
+  :root{--navy:#0A1C36;--gold:#E9C76A;--grey:#8B95A8}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#000;color:#fff;font-family:-apple-system,system-ui,sans-serif;overflow:hidden}
+  #cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  #prompt{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 18px 14px;
+    background:linear-gradient(rgba(10,28,54,.92),rgba(10,28,54,.78));}
+  #head{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--gold);font-weight:600;margin-bottom:6px}
+  #text{font-size:var(--fs,26px);line-height:1.3;font-weight:600;max-height:42vh;overflow-y:auto}
+  #band{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 150px);text-align:center;font-size:13px;color:rgba(255,255,255,.75);text-shadow:0 1px 3px #000}
+  #bar{position:fixed;left:0;right:0;bottom:0;padding:12px 14px calc(env(safe-area-inset-bottom) + 14px);
+    display:flex;align-items:center;justify-content:space-between;background:linear-gradient(transparent,rgba(0,0,0,.75))}
+  button{font:inherit;border:0;border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.16);color:#fff;font-weight:600;font-size:15px}
+  button:disabled{opacity:.35}
+  #rec{width:78px;height:78px;border-radius:50%;background:#fff;padding:0;display:flex;align-items:center;justify-content:center}
+  #rec span{display:block;width:62px;height:62px;border-radius:50%;background:#e5383b;transition:.2s}
+  #rec.on span{width:30px;height:30px;border-radius:7px}
+  #dots{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 112px);display:flex;justify-content:center;gap:7px}
+  .dot{width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.25);font-size:12px;display:flex;align-items:center;justify-content:center;font-weight:700}
+  .dot.cur{outline:2px solid var(--gold)}
+  .dot.done{background:var(--gold);color:var(--navy)}
+  #count{position:fixed;inset:0;display:none;align-items:center;justify-content:center;font-size:140px;font-weight:800;color:#fff;text-shadow:0 4px 20px #000}
+  #timer{position:fixed;top:50%;right:14px;background:#e5383b;border-radius:8px;padding:3px 8px;font-size:14px;font-weight:700;display:none}
+  .sheet{position:fixed;inset:0;background:rgba(10,28,54,.97);display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 16px);gap:10px;overflow-y:auto}
+  .sheet h2{margin:0;font-size:19px;color:var(--gold)}
+  .sheet p{margin:0;color:#cfd5e0;font-size:14px;line-height:1.4}
+  textarea{flex:1;min-height:50vh;width:100%;border-radius:12px;border:0;padding:12px;font-size:16px;line-height:1.4}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .row button{flex:1}
+  .gold{background:var(--gold);color:var(--navy)}
+  .clip{display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(255,255,255,.08);border-radius:12px;padding:10px}
+  .clip small{color:#cfd5e0}
+  #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:var(--navy)}
+  #start h1{margin:0;color:var(--gold);font-size:24px}
+</style>
+</head>
+<body>
+<video id="cam" playsinline autoplay muted></video>
+
+<div id="prompt">
+  <div id="head"><span id="label">Scena 1 din 9</span>
+    <span><button id="fsm" style="padding:6px 12px">A-</button> <button id="fsp" style="padding:6px 12px">A+</button></span></div>
+  <div id="text"></div>
+</div>
+<div id="band">Privește în cameră, chiar deasupra textului</div>
+<div id="dots"></div>
+<div id="timer">0:00</div>
+<div id="bar">
+  <button id="prev" style="font-size:24px;padding:8px 16px">‹</button>
+  <button id="menu">Scene</button>
+  <button id="rec" aria-label="Înregistrează"><span></span></button>
+  <button id="clips">Clipuri</button>
+  <button id="next" style="font-size:24px;padding:8px 16px">›</button>
+</div>
+<div id="count">3</div>
+
+<div class="sheet" id="editSheet">
+  <h2>Scenele</h2>
+  <p>O scenă pe paragraf. Lasă un rând gol între scene. Se păstrează doar în telefonul tău.</p>
+  <textarea id="edit"></textarea>
+  <div class="row"><button id="reset">Textul inițial</button><button id="cancel">Renunță</button><button class="gold" id="save">Salvează</button></div>
+</div>
+
+<div class="sheet" id="clipSheet">
+  <h2>Clipurile înregistrate</h2>
+  <p>Fiecare scenă e un clip separat. „Salvează” deschide meniul telefonului: alege „Salvează videoclipul” ca să ajungă în Poze. Clipurile se pierd dacă închizi pagina înainte să le salvezi.</p>
+  <div id="list"></div>
+  <div class="row"><button id="closeClips">Închide</button><button class="gold" id="saveAll">Salvează toate</button></div>
+</div>
+
+<div id="start">
+  <h1>Teleprompter pe scene</h1>
+  <p>Textul stă sus, lângă cameră. Înregistrezi fiecare scenă separat și o poți reface oricând.</p>
+  <button class="gold" id="go" style="font-size:18px;padding:16px 26px">Pornește camera</button>
+  <p id="err" style="color:#ffb3b3"></p>
+</div>
+
+<script>
+const DEFAULT = `2026 a fost un an în care s-au schimbat regulile.
+
+Prețurile și taxele au crescut, iar pacienții au cântărit fiecare cheltuială mare.
+
+Reclamele clinicilor n-au mai putut vorbi despre prețuri, reduceri sau consultații gratuite. Între timp, Facebook a restrâns, pas cu pas, ce află despre pacienții de pe site-uri.
+
+Așa că nu mai ajungea o reclamă ca telefonul să sune. Pacienții au venit la consultație, dar au amânat.
+
+Mulți nu s-au pierdut din cauza medicului, ci în săptămânile de după, când nu i-a mai căutat nimeni.
+
+Și totuși, majoritatea clinicilor care sunt de ani buni cu noi au crescut.
+
+Nu din teste pe banii lor, ci dintr-un sistem construit împreună, care pornește de la ce contează pentru pacient și îl ține aproape până la planul acceptat.
+
+Am trecut de la 29 la 40 de clinici partenere, iar echipa a crescut odată cu ele, de la 21 la 30 de oameni. Mulțumim partenerilor pentru încredere și echipei pentru munca din fiecare zi.
+
+Nu vă cerem să ne credeți pe cuvânt. Ascultați-i pe ei.`;
+const KEY='tp_scenes_v1', FSKEY='tp_fs';
+const $=id=>document.getElementById(id);
+let scenes=parse(localStorage.getItem(KEY)||DEFAULT), i=0, clips={}, stream=null, rec=null, chunks=[], t0=0, tick=null, recording=false;
+let fs=+localStorage.getItem(FSKEY)||26;
+function parse(s){return s.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean)}
+const MIME=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))||'';
+const EXT=MIME.includes('mp4')?'mp4':'webm';
+
+function render(){
+  document.documentElement.style.setProperty('--fs',fs+'px');
+  $('label').textContent=`Scena ${i+1} din ${scenes.length}`+(clips[i]?' · înregistrată':'');
+  $('text').textContent=scenes[i]||'';
+  $('prev').disabled=i===0||recording; $('next').disabled=i>=scenes.length-1||recording;
+  $('menu').disabled=$('clips').disabled=recording;
+  $('dots').innerHTML=scenes.map((_,k)=>`<div class="dot${k===i?' cur':''}${clips[k]?' done':''}" data-k="${k}">${k+1}</div>`).join('');
+}
+$('dots').onclick=e=>{const k=e.target.dataset.k; if(k!=null&&!recording){i=+k;render()}};
+$('prev').onclick=()=>{if(i>0){i--;render()}};
+$('next').onclick=()=>{if(i<scenes.length-1){i++;render()}};
+$('fsp').onclick=()=>{fs=Math.min(44,fs+2);localStorage.setItem(FSKEY,fs);render()};
+$('fsm').onclick=()=>{fs=Math.max(16,fs-2);localStorage.setItem(FSKEY,fs);render()};
+
+$('go').onclick=async()=>{
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1080},height:{ideal:1920},frameRate:{ideal:30}},audio:{echoCancellation:true,noiseSuppression:true}});
+    $('cam').srcObject=stream; $('start').style.display='none';
+    try{await navigator.wakeLock.request('screen')}catch(e){}
+    if(!MIME) alert('Telefonul nu permite înregistrarea din browser. Folosește Safari actualizat.');
+  }catch(e){$('err').textContent='Nu am acces la cameră și microfon. Permite-le din setările browserului și reîncearcă. ('+e.name+')'}
+};
+
+$('rec').onclick=()=>{ if(recording) stop(); else countdown(); };
+function countdown(){
+  let n=3; $('count').style.display='flex'; $('count').textContent=n;
+  const h=setInterval(()=>{n--; if(n>0){$('count').textContent=n} else {clearInterval(h);$('count').style.display='none';start()}},1000);
+}
+function start(){
+  chunks=[]; rec=new MediaRecorder(stream,MIME?{mimeType:MIME}:undefined);
+  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  const scene=i;
+  rec.onstop=()=>{const b=new Blob(chunks,{type:MIME||'video/mp4'}); clips[scene]={blob:b,secs:(Date.now()-t0)/1000}; recording=false; $('rec').classList.remove('on'); $('timer').style.display='none'; clearInterval(tick);
+    if(scene<scenes.length-1&&i===scene) i=scene+1; render();};
+  rec.start(500); recording=true; t0=Date.now(); $('rec').classList.add('on'); $('timer').style.display='block';
+  tick=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')},250);
+  render();
+}
+function stop(){ if(rec&&rec.state!=='inactive') rec.stop(); }
+
+function fileFor(k){return new File([clips[k].blob],`scena-${String(k+1).padStart(2,'0')}.${EXT}`,{type:clips[k].blob.type})}
+async function share(files){
+  if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files});return}catch(e){if(e.name==='AbortError')return}}
+  files.forEach(f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove()});
+}
+function list(){
+  const ks=Object.keys(clips).map(Number).sort((a,b)=>a-b);
+  $('list').innerHTML=ks.length?ks.map(k=>`<div class="clip"><div>Scena ${k+1}<br><small>${clips[k].secs.toFixed(1)} s</small></div><div class="row" style="flex:0"><button data-p="${k}">Vezi</button><button class="gold" data-s="${k}">Salvează</button></div></div>`).join(''):'<p>Încă nu ai înregistrat nimic.</p>';
+}
+$('list').onclick=e=>{const s=e.target.dataset.s,p=e.target.dataset.p;
+  if(s!=null) share([fileFor(+s)]);
+  if(p!=null) window.open(URL.createObjectURL(clips[+p].blob),'_blank');};
+$('clips').onclick=()=>{list();$('clipSheet').style.display='flex'};
+$('closeClips').onclick=()=>$('clipSheet').style.display='none';
+$('saveAll').onclick=()=>{const ks=Object.keys(clips).map(Number).sort((a,b)=>a-b); if(ks.length) share(ks.map(fileFor))};
+
+$('menu').onclick=()=>{$('edit').value=scenes.join('\n\n');$('editSheet').style.display='flex'};
+$('cancel').onclick=()=>$('editSheet').style.display='none';
+$('reset').onclick=()=>{$('edit').value=DEFAULT};
+$('save').onclick=()=>{const v=$('edit').value; scenes=parse(v); if(!scenes.length){scenes=parse(DEFAULT)} localStorage.setItem(KEY,scenes.join('\n\n')); clips={}; i=0; $('editSheet').style.display='none'; render()};
+window.addEventListener('beforeunload',e=>{if(Object.keys(clips).length){e.preventDefault();e.returnValue=''}});
+render();
+</script>
+</body>
+</html>
